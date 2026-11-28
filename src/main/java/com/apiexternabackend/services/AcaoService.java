@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -34,17 +35,20 @@ public class AcaoService {
         return repository.findAllByAtivoTrue(pageable).map(mapper::toResponse);
     }
 
-    // ADR-015 / spec-21: a pesquisa inclui no catálogo o ticker que a fonte do mercado conhece
-    public AcaoResponseDTO buscarPorTicker(String ticker, Mercado mercado) {
+    // ADR-015 / spec-21: a pesquisa do ADMIN inclui no catálogo o ticker que a fonte do mercado conhece
+    public AcaoResponseDTO buscarPorTicker(String ticker, Mercado mercado, boolean podeIncluir) {
         String normalizado = ticker.toUpperCase().trim();
         return repository.findByTickerAndAtivoTrue(normalizado)
                 .map(mapper::toResponse)
-                .orElseGet(() -> incluir(normalizado, mercado));
+                .orElseGet(() -> incluir(normalizado, mercado, podeIncluir));
     }
 
-    private AcaoResponseDTO incluir(String ticker, Mercado mercado) {
+    private AcaoResponseDTO incluir(String ticker, Mercado mercado, boolean podeIncluir) {
         if (mercado == null) {
             throw new RecursoNaoEncontradoException("ACA-001", "Ação não encontrada: " + ticker);
+        }
+        if (!podeIncluir) {
+            throw new AccessDeniedException("Só o ADMIN inclui ação no catálogo");
         }
         CotacaoResultado cotacao = adapterPara(mercado).buscarCotacao(ticker);
 

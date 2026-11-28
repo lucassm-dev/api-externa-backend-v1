@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * spec-21: a ação entra no catálogo pela pesquisa, com JWT e banco reais; só a fonte BR é simulada.
+ * spec-21: a ação entra no catálogo pela pesquisa do ADMIN, com JWT e banco reais; só a fonte BR é simulada.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -54,14 +54,18 @@ class AcaoPelaPesquisaIntegrationTest {
     @Autowired private AcaoRepository acaoRepository;
     @MockBean private BrapiAdapter brapiAdapter;
 
-    // investidor sem carteira nenhuma: AC-605 vale para todos os cenários
+    // só o ADMIN inclui ação no catálogo; o investidor (sem carteira) é o do AC-605
     private String token;
+    private String tokenInvestidor;
 
     @BeforeEach
     void preparar() {
+        Usuario admin = usuarioRepository.save(new Usuario(null, "pesquisa-admin" + System.nanoTime() + "@email.com",
+                "hash", Papel.ADMIN, SituacaoUsuario.ATIVO));
+        token = jwtService.gerar(admin.getId(), Papel.ADMIN).getTokenValue();
         Usuario investidor = usuarioRepository.save(new Usuario(null, "pesquisa" + System.nanoTime() + "@email.com",
                 "hash", Papel.INVESTIDOR, SituacaoUsuario.ATIVO));
-        token = jwtService.gerar(investidor.getId(), Papel.INVESTIDOR).getTokenValue();
+        tokenInvestidor = jwtService.gerar(investidor.getId(), Papel.INVESTIDOR).getTokenValue();
         when(brapiAdapter.buscarCotacao(any()))
                 .thenReturn(new CotacaoResultado(new BigDecimal("12.34"), LocalDateTime.now()));
     }
@@ -110,13 +114,23 @@ class AcaoPelaPesquisaIntegrationTest {
     }
 
     @Test
-    @DisplayName("@spec:AC-605 Investidor sem carteira consegue pesquisar")
-    void investidorSemCarteiraPesquisa() throws Exception {
+    @DisplayName("@spec:AC-605 Investidor pesquisa o catálogo, mas não inclui ação nele")
+    void investidorNaoIncluiAcao() throws Exception {
         String ticker = tickerNovo();
 
-        pesquisar(ticker, "BR").andExpect(status().isOk());
+        mockMvc.perform(get("/acoes/ticker/" + ticker).param("mercado", "BR")
+                        .header("Authorization", "Bearer " + tokenInvestidor))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("AUT-007"));
 
-        assertThat(acaoRepository.findByTickerAndAtivoTrue(ticker)).isPresent();
+        verify(brapiAdapter, never()).buscarCotacao(ticker);
+        assertThat(acaoRepository.findAll()).noneMatch(a -> a.getTicker().equals(ticker));
+
+        pesquisar(ticker, "BR").andExpect(status().isOk());
+        mockMvc.perform(get("/acoes/ticker/" + ticker).param("mercado", "BR")
+                        .header("Authorization", "Bearer " + tokenInvestidor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ticker").value(ticker));
     }
 
     @Test
