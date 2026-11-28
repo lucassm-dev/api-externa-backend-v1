@@ -253,4 +253,23 @@ class PosicaoServiceTest {
         assertThat(vendaUsd.getLucroRealizado()).isEqualByComparingTo("800.0000");
         assertThat(vendaUsd.getLucroRealizadoBrl()).isEqualByComparingTo("4000.0000");
     }
+
+    @Test
+    @DisplayName("Venda sem compra ativa antes dela (compra excluída) usa preço médio zero e remove a posição")
+    void deveUsarPrecoMedioZeroEmVendaSemCompraAnterior() {
+        Operacao vendaOrfa = venda(10, "50");
+        CarteiraAcao posicao = new CarteiraAcao(1L, carteira, acao, 10, new BigDecimal("40"), BigDecimal.ZERO);
+        when(operacaoRepository.findByCarteiraIdAndAcaoIdAndAtivoTrueOrderByDataHoraAsc(1L, 1L))
+                .thenReturn(List.of(vendaOrfa));
+        when(carteiraAcaoRepository.findByCarteiraIdAndAcaoId(1L, 1L)).thenReturn(Optional.of(posicao));
+
+        service.recalcular(carteira, acao);
+
+        assertThat(vendaOrfa.getPrecoMedioCompraNoMomento()).isEqualByComparingTo("0");
+        assertThat(vendaOrfa.getLucroRealizado()).isEqualByComparingTo("500"); // 50 × 10, custo zero
+        assertThat(vendaOrfa.getLucroRealizadoBrl()).isEqualByComparingTo("500");
+        verify(operacaoRepository).save(vendaOrfa);
+        verify(carteiraAcaoRepository).delete(posicao);
+        verify(carteiraAcaoRepository, org.mockito.Mockito.never()).save(any());
+    }
 }

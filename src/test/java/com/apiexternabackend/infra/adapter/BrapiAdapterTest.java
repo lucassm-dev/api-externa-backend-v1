@@ -19,6 +19,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
 
@@ -128,6 +131,47 @@ class BrapiAdapterTest {
         assertThatThrownBy(() -> adapter.buscarCotacao("INVALIDO"))
                 .isInstanceOf(RegraVioladaException.class)
                 .satisfies(ex -> assertThat(((RegraVioladaException) ex).getCodigo()).isEqualTo("EXT-008"));
+    }
+
+    @Test
+    @DisplayName("Brapi sem lista de resultados (nula) é ticker não encontrado EXT-008")
+    void resultadoNuloMapeiaParaExt008() {
+        ReflectionTestUtils.setField(adapter, "token", "");
+        when(client.buscarCotacao(anyString(), any())).thenReturn(new BrapiResponseDTO());
+
+        assertThatThrownBy(() -> adapter.buscarCotacao("INVALIDO"))
+                .isInstanceOf(RegraVioladaException.class)
+                .satisfies(ex -> assertThat(((RegraVioladaException) ex).getCodigo()).isEqualTo("EXT-008"));
+    }
+
+    @Test
+    @DisplayName("Brapi com resultado sem preço é ticker não encontrado EXT-008")
+    void resultadoSemPrecoMapeiaParaExt008() {
+        ReflectionTestUtils.setField(adapter, "token", "");
+        BrapiResponseDTO response = new BrapiResponseDTO();
+        response.setResults(List.of(new BrapiResultDTO()));
+        when(client.buscarCotacao(anyString(), any())).thenReturn(response);
+
+        assertThatThrownBy(() -> adapter.buscarCotacao("PETR4"))
+                .isInstanceOf(RegraVioladaException.class)
+                .satisfies(ex -> assertThat(((RegraVioladaException) ex).getCodigo()).isEqualTo("EXT-008"));
+    }
+
+    @Test
+    @DisplayName("Horário da cotação vem do regularMarketTime da Brapi quando informado")
+    void usaHorarioDaBrapiQuandoInformado() {
+        ReflectionTestUtils.setField(adapter, "token", "");
+        BrapiResultDTO resultado = new BrapiResultDTO();
+        resultado.setRegularMarketPrice(new BigDecimal("35.50"));
+        resultado.setRegularMarketTime("2026-09-05T20:07:00Z");
+        BrapiResponseDTO response = new BrapiResponseDTO();
+        response.setResults(List.of(resultado));
+        when(client.buscarCotacao(anyString(), any())).thenReturn(response);
+
+        CotacaoResultado cotacao = adapter.buscarCotacao("PETR4");
+
+        assertThat(cotacao.dataHora()).isEqualTo(
+                LocalDateTime.ofInstant(Instant.parse("2026-09-05T20:07:00Z"), ZoneId.systemDefault()));
     }
 
     @Test

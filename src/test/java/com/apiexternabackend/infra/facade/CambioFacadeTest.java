@@ -76,4 +76,57 @@ class CambioFacadeTest {
                 .extracting(e -> ((IntegracaoExternaException) e).getCodigo())
                 .isEqualTo("EXT-011");
     }
+
+    @Test
+    @DisplayName("AwesomeAPI responde nulo, cai para o PTAX BCB")
+    void deveCairParaPtaxQuandoAwesomeApiRespondeNulo() {
+        when(awesomeApiClient.buscarUsdBrl()).thenReturn(null);
+        when(bcbPtaxClient.buscarCotacaoDoDia(any(), any())).thenReturn(respostaPtax("5.29"));
+
+        assertThat(facade.buscarTaxaUsdBrl().taxa()).isEqualByComparingTo("5.29");
+    }
+
+    @Test
+    @DisplayName("AwesomeAPI responde vazio, cai para o PTAX BCB")
+    void deveCairParaPtaxQuandoAwesomeApiRespondeVazio() {
+        when(awesomeApiClient.buscarUsdBrl()).thenReturn(Map.of());
+        when(bcbPtaxClient.buscarCotacaoDoDia(any(), any())).thenReturn(respostaPtax("5.28"));
+
+        assertThat(facade.buscarTaxaUsdBrl().taxa()).isEqualByComparingTo("5.28");
+    }
+
+    @Test
+    @DisplayName("PTAX sem lista de cotações (nula) com AwesomeAPI fora lança EXT-011")
+    void deveLancarExt011QuandoPtaxSemLista() {
+        when(awesomeApiClient.buscarUsdBrl()).thenThrow(new RuntimeException("timeout"));
+        when(bcbPtaxClient.buscarCotacaoDoDia(any(), any())).thenReturn(new BcbPtaxResponseDTO());
+
+        assertThatThrownBy(() -> facade.buscarTaxaUsdBrl())
+                .isInstanceOf(IntegracaoExternaException.class)
+                .extracting(e -> ((IntegracaoExternaException) e).getCodigo())
+                .isEqualTo("EXT-011");
+    }
+
+    @Test
+    @DisplayName("PTAX sem cotação no dia (lista vazia) com AwesomeAPI fora lança EXT-011")
+    void deveLancarExt011QuandoPtaxSemCotacaoNoDia() {
+        when(awesomeApiClient.buscarUsdBrl()).thenThrow(new RuntimeException("timeout"));
+        BcbPtaxResponseDTO vazia = new BcbPtaxResponseDTO();
+        vazia.setValue(List.of());
+        when(bcbPtaxClient.buscarCotacaoDoDia(any(), any())).thenReturn(vazia);
+
+        assertThatThrownBy(() -> facade.buscarTaxaUsdBrl())
+                .isInstanceOf(IntegracaoExternaException.class)
+                .extracting(e -> ((IntegracaoExternaException) e).getCodigo())
+                .isEqualTo("EXT-011");
+    }
+
+    private BcbPtaxResponseDTO respostaPtax(String venda) {
+        BcbPtaxResponseDTO.Cotacao cotacao = new BcbPtaxResponseDTO.Cotacao();
+        cotacao.setCotacaoVenda(new BigDecimal(venda));
+        cotacao.setDataHoraCotacao("2026-09-05T13:00:00.000");
+        BcbPtaxResponseDTO resposta = new BcbPtaxResponseDTO();
+        resposta.setValue(List.of(cotacao));
+        return resposta;
+    }
 }

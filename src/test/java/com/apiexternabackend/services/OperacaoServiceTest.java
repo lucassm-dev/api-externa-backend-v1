@@ -415,4 +415,97 @@ class OperacaoServiceTest {
         assertThatThrownBy(() -> service.editar(1L, 10, null, INVESTIDOR_ID))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
     }
+
+    @Test
+    @DisplayName("Venda com preço informado usa o valor informado e registra precoManual=true")
+    void deveVenderUsandoPrecoInformado() {
+        CarteiraAcao posicao = new CarteiraAcao(1L, carteiraBR, acaoBR, 100, new BigDecimal("30"), BigDecimal.ZERO);
+        when(carteiraService.buscarAtiva(1L, INVESTIDOR_ID)).thenReturn(carteiraBR);
+        when(acaoRepository.findByTickerAndAtivoTrue("PETR4")).thenReturn(Optional.of(acaoBR));
+        when(carteiraAcaoRepository.findByCarteiraIdAndAcaoId(1L, 1L)).thenReturn(Optional.of(posicao));
+        when(cotacaoCacheService.obter(acaoBR, false)).thenReturn(new CotacaoResultado(new BigDecimal("38.50"), LocalDateTime.now()));
+        when(operacaoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(mapper.toResponse(any())).thenReturn(responseDTO);
+
+        service.vender(new OperacaoRequestDTO(1L, "PETR4", 50, new BigDecimal("41.00")), INVESTIDOR_ID);
+
+        org.mockito.ArgumentCaptor<Operacao> captor = org.mockito.ArgumentCaptor.forClass(Operacao.class);
+        verify(operacaoRepository).save(captor.capture());
+        assertThat(captor.getValue().getTipo()).isEqualTo(TipoOperacao.VENDA);
+        assertThat(captor.getValue().getPrecoUnitario()).isEqualByComparingTo("41.00");
+        assertThat(captor.getValue().getPrecoManual()).isTrue();
+        assertThat(captor.getValue().getCotacaoNoMomento()).isEqualByComparingTo("38.50");
+        verify(posicaoService).recalcular(carteiraBR, acaoBR);
+    }
+
+    @Test
+    @DisplayName("Editar só a quantidade mantém preço e origem do preço da operação")
+    void deveEditarSoAQuantidade() {
+        when(operacaoRepository.findByIdAndAtivoTrue(1L)).thenReturn(Optional.of(operacao));
+        when(operacaoRepository.save(any())).thenReturn(operacao);
+        when(mapper.toResponse(operacao)).thenReturn(responseDTO);
+
+        service.editar(1L, 30, null, INVESTIDOR_ID);
+
+        assertThat(operacao.getQuantidade()).isEqualTo(30);
+        assertThat(operacao.getPrecoUnitario()).isEqualByComparingTo("38");
+        assertThat(operacao.getPrecoManual()).isFalse();
+        verify(posicaoService).recalcular(carteiraBR, acaoBR);
+    }
+
+    @Test
+    @DisplayName("Editar ou excluir operação de outro investidor responde OPE-001 sem gravar nada")
+    void deveRecusarOperacaoDeOutroInvestidor() {
+        Long outroInvestidorId = 2L;
+        when(operacaoRepository.findByIdAndAtivoTrue(1L)).thenReturn(Optional.of(operacao));
+
+        assertThatThrownBy(() -> service.editar(1L, 10, null, outroInvestidorId))
+                .isInstanceOf(RecursoNaoEncontradoException.class)
+                .extracting(e -> ((RecursoNaoEncontradoException) e).getCodigo())
+                .isEqualTo("OPE-001");
+        assertThatThrownBy(() -> service.excluir(1L, outroInvestidorId))
+                .isInstanceOf(RecursoNaoEncontradoException.class)
+                .extracting(e -> ((RecursoNaoEncontradoException) e).getCodigo())
+                .isEqualTo("OPE-001");
+
+        verify(operacaoRepository, org.mockito.Mockito.never()).save(any());
+        verify(posicaoService, org.mockito.Mockito.never()).recalcular(any(), any());
+    }
+
+    @Test
+    @DisplayName("Fonte falhando e ação com preço salvo mas sem horário da cotação recusa a compra")
+    void deveRecusarCompraSemFallbackQuandoCotacaoSalvaNaoTemHorario() {
+        Acao acaoSemHorario = new Acao(3L, "NOVA3", "Nova", Mercado.BR, "BRL", new BigDecimal("10"), null, true);
+        IntegracaoExternaException falha = new IntegracaoExternaException("EXT-010", "Fonte BR indisponível", false);
+        when(carteiraService.buscarAtiva(1L, INVESTIDOR_ID)).thenReturn(carteiraBR);
+        when(acaoRepository.findByTickerAndAtivoTrue("NOVA3")).thenReturn(Optional.of(acaoSemHorario));
+        when(cotacaoCacheService.obter(acaoSemHorario, false)).thenThrow(falha);
+
+        assertThatThrownBy(() -> service.comprar(new OperacaoRequestDTO(1L, "NOVA3", 10, null), INVESTIDOR_ID))
+                .isSameAs(falha);
+
+        verify(operacaoRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Compra em ação USD com câmbio desatualizado prossegue com aviso de câmbio")
+    void deveAvisarCambioDesatualizadoNaCompraDeAcaoUsd() {
+        LocalDateTime horaTaxa = LocalDateTime.now().minusHours(3);
+        when(carteiraService.buscarAtiva(2L, INVESTIDOR_ID)).thenReturn(carteiraUS);
+        when(acaoRepository.findByTickerAndAtivoTrue("AAPL")).thenReturn(Optional.of(acaoUS));
+        when(cotacaoCacheService.obter(acaoUS, false)).thenReturn(new CotacaoResultado(new BigDecimal("150"), LocalDateTime.now()));
+        when(cambioCacheService.obterTaxaAtual()).thenReturn(new CambioCacheService.CambioObtido(
+                new com.apiexternabackend.infra.facade.CambioResultado(new BigDecimal("5.10"), horaTaxa), true));
+        when(operacaoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(mapper.toResponse(any())).thenReturn(responseDTO);
+
+        OperacaoResponseDTO result = service.comprar(new OperacaoRequestDTO(2L, "AAPL", 10, null), INVESTIDOR_ID);
+
+        assertThat(result.getAvisos()).singleElement()
+                .satisfies(a -> assertThat(a).contains("câmbio").contains(horaTaxa.toString()));
+        org.mockito.ArgumentCaptor<Operacao> captor = org.mockito.ArgumentCaptor.forClass(Operacao.class);
+        verify(operacaoRepository).save(captor.capture());
+        assertThat(captor.getValue().getTaxaCambioNaOperacao()).isEqualByComparingTo("5.10");
+        assertThat(captor.getValue().getDataHoraTaxaCambio()).isEqualTo(horaTaxa);
+    }
 }

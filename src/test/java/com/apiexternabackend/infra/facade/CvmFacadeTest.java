@@ -79,6 +79,18 @@ class CvmFacadeTest {
         assertThat(result.mensagem()).doesNotContain("não autorizada");
     }
 
+    @Test
+    @DisplayName("CVM sem situação informada é não-autorizado, sem falha de verificação")
+    void deveRetornarNaoAutorizadoQuandoSituacaoAusente() {
+        when(client.buscarPorCnpj(CNPJ)).thenReturn(new CvmCorretoraResponseDTO());
+
+        ResultadoVerificacaoCvm result = facade.verificar(CNPJ);
+
+        assertThat(result.autorizada()).isFalse();
+        assertThat(result.falhaVerificacao()).isFalse();
+        assertThat(result.mensagem()).endsWith("situação = ");
+    }
+
     private FeignException feignException(int status) {
         Request request = Request.create(Request.HttpMethod.GET, "/cvm/participantes",
                 Collections.emptyMap(), null, StandardCharsets.UTF_8, null);
