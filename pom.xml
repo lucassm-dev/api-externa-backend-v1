@@ -27,7 +27,7 @@
         <testcontainers.version>1.21.4</testcontainers.version>
         <jacoco.version>0.8.15</jacoco.version>
         <jacoco.minimum.line.coverage>0.80</jacoco.minimum.line.coverage>
-        <jacoco.minimum.branch.coverage>0.55</jacoco.minimum.branch.coverage>
+        <jacoco.minimum.branch.coverage>0.85</jacoco.minimum.branch.coverage>
     </properties>
 
     <dependencies>

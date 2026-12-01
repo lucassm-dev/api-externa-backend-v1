@@ -330,4 +330,55 @@ class CorretoraServiceTest {
 
         assertThat(result.getDataBaseCvm()).isEqualTo(dataBase);
     }
+
+    private CnpjResponseDTO.CnpjEnderecoDTO enderecoReceita(String cep) {
+        CnpjResponseDTO.CnpjEnderecoDTO end = new CnpjResponseDTO.CnpjEnderecoDTO();
+        end.setCep(cep);
+        end.setLogradouro("Av. Ataulfo de Paiva");
+        end.setNumero("153");
+        end.setBairro("Leblon");
+        end.setMunicipio("Rio de Janeiro");
+        end.setUf("RJ");
+        return end;
+    }
+
+    @Test
+    @DisplayName("Cadastro com CEP na Receita busca o endereço pelo CEP e grava o endereço retornado")
+    void deveGravarEnderecoDoCepQuandoReceitaInformaCep() {
+        cnpjResponse.setEndereco(enderecoReceita("04538133"));
+        when(repository.existsByCnpjAndAtivoTrue(CNPJ_VALIDO)).thenReturn(false);
+        when(cnpjFacade.buscar(CNPJ_VALIDO)).thenReturn(cnpjResponse);
+        when(cvmFacade.verificar(CNPJ_VALIDO)).thenReturn(ResultadoVerificacaoCvm.autorizada(LocalDate.now()));
+        when(cepFacade.buscar("04538133")).thenReturn(cepResponse);
+        when(repository.save(any())).thenReturn(corretora);
+        when(mapper.toResponse(corretora)).thenReturn(responseDTO);
+
+        service.cadastrar(new CorretoraRequestDTO(CNPJ_VALIDO));
+
+        org.mockito.ArgumentCaptor<Corretora> captor = org.mockito.ArgumentCaptor.forClass(Corretora.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().getCep()).isEqualTo("04538-133");
+        assertThat(captor.getValue().getCidade()).isEqualTo("São Paulo");
+        assertThat(captor.getValue().getUf()).isEqualTo("SP");
+    }
+
+    @Test
+    @DisplayName("Cadastro com CEP em branco na Receita não consulta o CEP e grava o endereço da própria Receita")
+    void deveGravarEnderecoDaReceitaQuandoCepEmBranco() {
+        cnpjResponse.setEndereco(enderecoReceita(" "));
+        when(repository.existsByCnpjAndAtivoTrue(CNPJ_VALIDO)).thenReturn(false);
+        when(cnpjFacade.buscar(CNPJ_VALIDO)).thenReturn(cnpjResponse);
+        when(cvmFacade.verificar(CNPJ_VALIDO)).thenReturn(ResultadoVerificacaoCvm.autorizada(LocalDate.now()));
+        when(repository.save(any())).thenReturn(corretora);
+        when(mapper.toResponse(corretora)).thenReturn(responseDTO);
+
+        service.cadastrar(new CorretoraRequestDTO(CNPJ_VALIDO));
+
+        verify(cepFacade, never()).buscar(anyString());
+        org.mockito.ArgumentCaptor<Corretora> captor = org.mockito.ArgumentCaptor.forClass(Corretora.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().getNumero()).isEqualTo("153");
+        assertThat(captor.getValue().getCidade()).isEqualTo("Rio de Janeiro");
+        assertThat(captor.getValue().getUf()).isEqualTo("RJ");
+    }
 }

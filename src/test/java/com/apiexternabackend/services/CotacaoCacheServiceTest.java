@@ -106,4 +106,18 @@ class CotacaoCacheServiceTest {
 
         verify(brapiAdapter).buscarCotacao("PETR4");
     }
+
+    @Test
+    @DisplayName("Ação do mercado US busca a cotação na Twelve Data, não na brapi")
+    void deveBuscarAcaoUsNaTwelveData() {
+        Acao aapl = new Acao(2L, "AAPL", "Apple", Mercado.US, "USD", null, null, true);
+        when(twelveDataAdapter.buscarCotacao("AAPL"))
+                .thenReturn(new CotacaoResultado(new BigDecimal("190.10"), LocalDateTime.now()));
+
+        CotacaoResultado resultado = service(15).obter(aapl, false);
+
+        assertThat(resultado.preco()).isEqualByComparingTo("190.10");
+        verify(brapiAdapter, never()).buscarCotacao(any());
+        verify(acaoRepository).save(aapl);
+    }
 }

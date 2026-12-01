@@ -205,4 +205,69 @@ class BarraCotacoesServiceTest {
 
         assertThat(resposta.getAtualizadoEm()).isNotNull();
     }
+
+    @Test
+    @DisplayName("Token da brapi configurado é enviado em cada requisição")
+    void deveEnviarTokenDaBrapiQuandoConfigurado() {
+        stubTudoOk();
+
+        new BarraCotacoesService(brapiClient, awesomeApiClient, coinGeckoClient, "meu-token", 30).obter();
+
+        verify(brapiClient).buscarCotacao("^BVSP", "meu-token");
+        verify(brapiClient).buscarCotacao("PETR4", "meu-token");
+        verify(brapiClient).buscarCotacao("VALE3", "meu-token");
+    }
+
+    @Test
+    @DisplayName("Resposta da brapi sem resultados não gera item nem aviso")
+    void deveIgnorarRespostaDaBrapiSemResultados() {
+        when(brapiClient.buscarCotacao(eq("^BVSP"), any()))
+                .thenReturn(respostaCom(resultado("^BVSP", null, "185188.12", "-0.01")));
+        when(brapiClient.buscarCotacao(eq("PETR4"), any())).thenReturn(new BrapiResponseDTO());
+        when(brapiClient.buscarCotacao(eq("VALE3"), any()))
+                .thenReturn(respostaCom(resultado("VALE3", "Vale S.A.", "78.83", "-0.24")));
+        stubCambioECripto();
+
+        BarraCotacoesResponseDTO resposta = service(30).obter();
+
+        assertThat(resposta.getItens()).extracting("simbolo")
+                .containsExactlyInAnyOrder("IBOV", "VALE3", "USD", "EUR", "BTC");
+        assertThat(resposta.getAvisos()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Nome do item usa o nome curto, depois o nome longo, depois o símbolo")
+    void deveEscolherNomeDoItemPelaOrdemDePreferencia() {
+        BrapiResultDTO semNomeCurto = resultado("VALE3", null, "78.83", "-0.24");
+        semNomeCurto.setLongName("Vale S.A. ON");
+        when(brapiClient.buscarCotacao(eq("^BVSP"), any()))
+                .thenReturn(respostaCom(resultado("^BVSP", null, "185188.12", "-0.01")));
+        when(brapiClient.buscarCotacao(eq("PETR4"), any()))
+                .thenReturn(respostaCom(resultado("PETR4", "Petroleo Brasileiro SA Pfd", "48.57", "0.42")));
+        when(brapiClient.buscarCotacao(eq("VALE3"), any())).thenReturn(respostaCom(semNomeCurto));
+        stubCambioECripto();
+
+        BarraCotacoesResponseDTO resposta = service(30).obter();
+
+        assertThat(resposta.getItens()).extracting("simbolo", "nome").contains(
+                org.assertj.core.groups.Tuple.tuple("PETR4", "Petroleo Brasileiro SA Pfd"),
+                org.assertj.core.groups.Tuple.tuple("VALE3", "Vale S.A. ON"),
+                org.assertj.core.groups.Tuple.tuple("IBOV", "^BVSP"));
+    }
+
+    @Test
+    @DisplayName("Câmbio sem variação percentual aparece com variação nula")
+    void deveAceitarCambioSemVariacao() {
+        stubTudoOk();
+        when(awesomeApiClient.buscarUltimas(anyString())).thenReturn(Map.of(
+                "USDBRL", cotacaoCambio("Dólar", "5.10", null)));
+
+        BarraCotacoesResponseDTO resposta = service(30).obter();
+
+        assertThat(resposta.getItens()).filteredOn(i -> i.getSimbolo().equals("USD")).singleElement()
+                .satisfies(i -> {
+                    assertThat(i.getPreco()).isEqualByComparingTo("5.10");
+                    assertThat(i.getVariacaoPercentual()).isNull();
+                });
+    }
 }

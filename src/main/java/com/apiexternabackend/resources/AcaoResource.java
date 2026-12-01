@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -29,8 +30,10 @@ public class AcaoResource {
 
     @GetMapping("/ticker/{ticker}")
     public ResponseEntity<AcaoResponseDTO> buscarPorTicker(@PathVariable String ticker,
-                                                           @RequestParam(required = false) Mercado mercado) {
-        return ResponseEntity.ok(service.buscarPorTicker(ticker, mercado));
+                                                           @RequestParam(required = false) Mercado mercado,
+                                                           Authentication autenticacao) {
+        boolean admin = autenticacao.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        return ResponseEntity.ok(service.buscarPorTicker(ticker, mercado, admin));
     }
 
     @PutMapping("/{id}/atualizar-cotacao")

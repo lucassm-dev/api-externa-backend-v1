@@ -76,7 +76,7 @@ class AcaoServiceTest {
         when(repository.save(any())).thenReturn(acaoBR);
         when(mapper.toResponse(acaoBR)).thenReturn(responseBR);
 
-        AcaoResponseDTO result = service.buscarPorTicker("PETR4", Mercado.BR);
+        AcaoResponseDTO result = service.buscarPorTicker("PETR4", Mercado.BR, true);
 
         assertThat(result.getMercado()).isEqualTo(Mercado.BR);
         assertThat(result.getMoeda()).isEqualTo("BRL");
@@ -92,7 +92,7 @@ class AcaoServiceTest {
         when(repository.save(any())).thenReturn(acaoUS);
         when(mapper.toResponse(acaoUS)).thenReturn(responseUS);
 
-        AcaoResponseDTO result = service.buscarPorTicker("AAPL", Mercado.US);
+        AcaoResponseDTO result = service.buscarPorTicker("AAPL", Mercado.US, true);
 
         assertThat(result.getMercado()).isEqualTo(Mercado.US);
         assertThat(result.getMoeda()).isEqualTo("USD");
@@ -107,7 +107,7 @@ class AcaoServiceTest {
         when(brapiAdapter.buscarCotacao("XXXX3"))
                 .thenThrow(new RegraVioladaException("EXT-008", "Ticker não encontrado na fonte BR: XXXX3"));
 
-        assertThatThrownBy(() -> service.buscarPorTicker("XXXX3", Mercado.BR))
+        assertThatThrownBy(() -> service.buscarPorTicker("XXXX3", Mercado.BR, true))
                 .isInstanceOf(RegraVioladaException.class)
                 .hasMessageContaining("não encontrado");
     }
@@ -119,7 +119,7 @@ class AcaoServiceTest {
         when(brapiAdapter.buscarCotacao("PETR4")).thenReturn(cotacaoBR);
         when(repository.save(any())).thenReturn(acaoBR);
         when(mapper.toResponse(acaoBR)).thenReturn(responseBR);
-        service.buscarPorTicker("PETR4", Mercado.BR);
+        service.buscarPorTicker("PETR4", Mercado.BR, true);
         verify(brapiAdapter).buscarCotacao("PETR4");
         verify(twelveDataAdapter, never()).buscarCotacao(any());
     }
@@ -142,7 +142,7 @@ class AcaoServiceTest {
         when(repository.findByTickerAndAtivoTrue("PETR4")).thenReturn(Optional.of(acaoBR));
         when(mapper.toResponse(acaoBR)).thenReturn(responseBR);
 
-        AcaoResponseDTO result = service.buscarPorTicker("PETR4", null);
+        AcaoResponseDTO result = service.buscarPorTicker("PETR4", null, true);
 
         assertThat(result.getTicker()).isEqualTo("PETR4");
     }
@@ -152,7 +152,7 @@ class AcaoServiceTest {
     void deveLancarNotFoundParaTickerInexistente() {
         when(repository.findByTickerAndAtivoTrue("XXXX3")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.buscarPorTicker("XXXX3", null))
+        assertThatThrownBy(() -> service.buscarPorTicker("XXXX3", null, true))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
     }
 
@@ -190,7 +190,7 @@ class AcaoServiceTest {
         when(repository.save(any())).thenReturn(acaoBR);
         when(mapper.toResponse(acaoBR)).thenReturn(responseBR);
 
-        AcaoResponseDTO result = service.buscarPorTicker("PETR4", Mercado.BR);
+        AcaoResponseDTO result = service.buscarPorTicker("PETR4", Mercado.BR, true);
 
         assertThat(result.getDataHoraCotacao()).isNotNull();
     }
@@ -217,7 +217,7 @@ class AcaoServiceTest {
         when(brapiAdapter.buscarCotacao("PETR4"))
                 .thenThrow(new IntegracaoExternaException("EXT-009", "Limite de requisições da fonte BR excedido", true));
 
-        assertThatThrownBy(() -> service.buscarPorTicker("PETR4", Mercado.BR))
+        assertThatThrownBy(() -> service.buscarPorTicker("PETR4", Mercado.BR, true))
                 .isInstanceOf(IntegracaoExternaException.class)
                 .hasMessageContaining("Limite")
                 .extracting(e -> ((IntegracaoExternaException) e).getHttpStatus())
@@ -243,7 +243,7 @@ class AcaoServiceTest {
     @DisplayName("@spec:AC-433 Exceções de Ação carregam código do catálogo (ACA-001)")
     void deveExcecoesDeAcaoCarregaremCodigoDoCatalogo() {
         when(repository.findByTickerAndAtivoTrue("XXXX3")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.buscarPorTicker("XXXX3", null))
+        assertThatThrownBy(() -> service.buscarPorTicker("XXXX3", null, true))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .extracting(e -> ((RecursoNaoEncontradoException) e).getCodigo())
                 .isEqualTo("ACA-001");

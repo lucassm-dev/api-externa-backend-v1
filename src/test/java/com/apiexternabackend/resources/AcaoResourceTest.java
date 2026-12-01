@@ -13,6 +13,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -31,6 +33,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -44,6 +47,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandler.class)
 class AcaoResourceTest {
+
+    // filtros desligados: o papel chega ao controller só pelo principal da requisição
+    private static final UsernamePasswordAuthenticationToken ADMIN = new UsernamePasswordAuthenticationToken(
+            "admin", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
 
     @Autowired private MockMvc mockMvc;
     @MockBean private AcaoService service;
@@ -71,9 +78,9 @@ class AcaoResourceTest {
     @Test
     @DisplayName("@spec:AC-201 Pesquisa de ticker BR novo inclui e retorna 200 com cotação e dataHora")
     void deveCadastrarAcaoBR() throws Exception {
-        when(service.buscarPorTicker(any(), any())).thenReturn(buildResponse("PETR4", Mercado.BR, "BRL"));
+        when(service.buscarPorTicker(any(), any(), anyBoolean())).thenReturn(buildResponse("PETR4", Mercado.BR, "BRL"));
 
-        mockMvc.perform(get("/acoes/ticker/PETR4").param("mercado", "BR"))
+        mockMvc.perform(get("/acoes/ticker/PETR4").principal(ADMIN).param("mercado", "BR"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ticker").value("PETR4"))
                 .andExpect(jsonPath("$.moeda").value("BRL"))
@@ -84,9 +91,9 @@ class AcaoResourceTest {
     @Test
     @DisplayName("@spec:AC-202 Pesquisa de ticker US novo retorna moeda USD")
     void deveCadastrarAcaoUS() throws Exception {
-        when(service.buscarPorTicker(any(), any())).thenReturn(buildResponse("AAPL", Mercado.US, "USD"));
+        when(service.buscarPorTicker(any(), any(), anyBoolean())).thenReturn(buildResponse("AAPL", Mercado.US, "USD"));
 
-        mockMvc.perform(get("/acoes/ticker/AAPL").param("mercado", "US"))
+        mockMvc.perform(get("/acoes/ticker/AAPL").principal(ADMIN).param("mercado", "US"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.moeda").value("USD"));
     }
@@ -94,10 +101,10 @@ class AcaoResourceTest {
     @Test
     @DisplayName("@spec:AC-203 Pesquisa de ticker inexistente na fonte retorna 422")
     void deveRejeitarTickerInexistente() throws Exception {
-        when(service.buscarPorTicker(any(), any()))
+        when(service.buscarPorTicker(any(), any(), anyBoolean()))
                 .thenThrow(new RegraVioladaException("EXT-008", "Ticker não encontrado na fonte BR: XXXX3"));
 
-        mockMvc.perform(get("/acoes/ticker/XXXX3").param("mercado", "BR"))
+        mockMvc.perform(get("/acoes/ticker/XXXX3").principal(ADMIN).param("mercado", "BR"))
                 .andExpect(status().isUnprocessableEntity());
     }
 
@@ -115,9 +122,9 @@ class AcaoResourceTest {
     @Test
     @DisplayName("@spec:AC-207 GET /acoes/ticker/{ticker} retorna dados da ação")
     void deveBuscarPorTicker() throws Exception {
-        when(service.buscarPorTicker("PETR4", null)).thenReturn(buildResponse("PETR4", Mercado.BR, "BRL"));
+        when(service.buscarPorTicker("PETR4", null, true)).thenReturn(buildResponse("PETR4", Mercado.BR, "BRL"));
 
-        mockMvc.perform(get("/acoes/ticker/PETR4"))
+        mockMvc.perform(get("/acoes/ticker/PETR4").principal(ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ticker").value("PETR4"));
     }
@@ -125,10 +132,10 @@ class AcaoResourceTest {
     @Test
     @DisplayName("@spec:AC-207 @spec:AC-433 GET /acoes/ticker/{ticker} com ticker inexistente retorna 404 com código ACA-001")
     void deveRetornar404ParaTickerInexistente() throws Exception {
-        when(service.buscarPorTicker("XXXX3", null))
+        when(service.buscarPorTicker("XXXX3", null, true))
                 .thenThrow(new RecursoNaoEncontradoException("ACA-001", "Ação não encontrada: XXXX3"));
 
-        mockMvc.perform(get("/acoes/ticker/XXXX3"))
+        mockMvc.perform(get("/acoes/ticker/XXXX3").principal(ADMIN))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("ACA-001"));
     }
@@ -157,10 +164,10 @@ class AcaoResourceTest {
     @Test
     @DisplayName("@spec:AC-211 @spec:AC-429 Limite de cota da fonte retorna 429 com mensagem específica")
     void deveMensagemEspecificaParaLimiteExcedido() throws Exception {
-        when(service.buscarPorTicker(any(), any()))
+        when(service.buscarPorTicker(any(), any(), anyBoolean()))
                 .thenThrow(new IntegracaoExternaException("EXT-009", "Limite de requisições da fonte BR excedido", true));
 
-        mockMvc.perform(get("/acoes/ticker/PETR4").param("mercado", "BR"))
+        mockMvc.perform(get("/acoes/ticker/PETR4").principal(ADMIN).param("mercado", "BR"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Limite")));
     }

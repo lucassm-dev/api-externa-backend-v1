@@ -276,4 +276,30 @@ class AutenticacaoServiceTest {
         return Jwt.withTokenValue(valor).header("alg", "HS256").subject("1")
                 .issuedAt(expiracao.minusSeconds(3600)).expiresAt(expiracao).build();
     }
+
+    @Test
+    @DisplayName("Usuário logado traz nome do investidor e URL da foto quando há foto")
+    void deveMontarUsuarioLogadoComNomeEFoto() {
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
+        when(repository.findById(1L)).thenReturn(Optional.of(investidor));
+        when(fotoPerfilRepository.existsById(1L)).thenReturn(true);
+
+        com.apiexternabackend.domains.dtos.UsuarioLogadoResponseDTO resposta = service.usuarioLogado(1L);
+
+        assertThat(resposta.nome()).isEqualTo("João Silva");
+        assertThat(resposta.email()).isEqualTo("joao@email.com");
+        assertThat(resposta.fotoUrl()).isEqualTo("/auth/me/foto");
+    }
+
+    @Test
+    @DisplayName("Usuário logado com conta excluída responde AUT-005 como token inválido")
+    void deveRecusarUsuarioLogadoComContaExcluida() {
+        usuario.setSituacao(SituacaoUsuario.EXCLUIDO);
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
+
+        assertThatThrownBy(() -> service.usuarioLogado(1L))
+                .isInstanceOf(CredenciaisInvalidasException.class)
+                .extracting(e -> ((CredenciaisInvalidasException) e).getCodigo())
+                .isEqualTo("AUT-005");
+    }
 }

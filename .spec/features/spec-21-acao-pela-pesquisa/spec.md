@@ -35,13 +35,14 @@ Decisões de projeto (respondidas pelo dono do produto em 2026-11-21):
 
 ### US-466 — Pesquisar inclui a ação no catálogo
 
-Como investidor, quero pesquisar uma ação por ticker e mercado e encontrá-la
-mesmo que ninguém a tenha cadastrado, para operar sem passo extra.
+Como ADMIN, quero pesquisar uma ação por ticker e mercado e encontrá-la
+mesmo que ninguém a tenha cadastrado, para incluí-la no catálogo sem passo
+extra. O investidor só pesquisa o que já está no catálogo (AC-605).
 
 #### AC-602 — Ticker novo e válido entra no catálogo na primeira pesquisa
 
 - **Dado** um ticker válido na fonte BR que não está no catálogo
-- **Quando** o investidor pesquisa esse ticker com `mercado=BR`
+- **Quando** o ADMIN pesquisa esse ticker com `mercado=BR`
 - **Então** recebe 200 com o ticker, mercado BR, moeda BRL, cotação e
   data/hora da cotação; a ação passa a existir no catálogo
 
@@ -55,14 +56,17 @@ mesmo que ninguém a tenha cadastrado, para operar sem passo extra.
 #### AC-604 — Ticker inexistente na fonte não entra
 
 - **Dado** um ticker que a fonte do mercado não conhece
-- **Quando** o investidor o pesquisa com `mercado=BR`
+- **Quando** o ADMIN o pesquisa com `mercado=BR`
 - **Então** recebe 422 `EXT-008` e nada é gravado no catálogo
 
-#### AC-605 — Investidor sem carteira consegue pesquisar
+#### AC-605 — Investidor pesquisa o catálogo, mas não inclui ação nele
 
-- **Dado** um investidor sem nenhuma carteira
-- **Quando** ele pesquisa um ticker novo e válido com mercado
-- **Então** recebe 200 e a ação entra no catálogo
+> Revisado em 2026-11-28 pelo dono do produto: incluir ação no catálogo é só do ADMIN.
+
+- **Dado** um investidor sem nenhuma carteira e um ticker válido fora do catálogo
+- **Quando** ele pesquisa esse ticker com mercado
+- **Então** recebe 403 `AUT-007`, a fonte não é consultada e nada é gravado;
+  depois que o ADMIN inclui o ticker, a mesma pesquisa do investidor volta 200
 
 #### AC-606 — Ticker fora do catálogo sem mercado não consulta a fonte
 

@@ -77,7 +77,7 @@ ADMIN não tem investidor: em `/auth/me`, `nome` vem `null`.
 - `POST /auth/email/confirmar` (`codigo`) → 204. Recarregue `/auth/me`.
 
 **Foto de perfil**
-- `PUT /auth/me/foto` em `multipart/form-data`, campo `arquivo`. Até 2 MB (422 `AUT-016`); JPEG, PNG ou WebP, detectado pelo conteúdo (422 `AUT-017`).
+- `PUT /auth/me/foto` em `multipart/form-data`, campo `arquivo`. Até 10 MB (422 `AUT-016`); JPEG, PNG ou WebP, detectado pelo conteúdo (422 `AUT-017`).
 - `fotoUrl` em `/auth/me` vem `"/auth/me/foto"` quando há foto e `null` quando não há.
 - `GET /auth/me/foto` exige o token: um `<img src>` direto não funciona. Busque como blob com o header e use `URL.createObjectURL`. Sem foto: 404.
 
@@ -87,7 +87,7 @@ ADMIN não tem investidor: em `/auth/me`, `nome` vem `null`.
 - Corretora descontinuada não aceita carteira nova (422 `COR-005`). Excluir com carteira ativa: 422 `COR-004`.
 
 **Ações (catálogo)**
-- Não existe cadastro de ação. A busca é `GET /acoes/ticker/{ticker}?mercado=BR|US`: se a ação não estiver no catálogo, ela é incluída na hora.
+- Não existe cadastro de ação. A busca é `GET /acoes/ticker/{ticker}?mercado=BR|US`: se a ação não estiver no catálogo e quem pesquisa for ADMIN, ela é incluída na hora. Investidor pesquisando ticker fora do catálogo, com `mercado`, recebe 403 `AUT-007`.
 - Sem `mercado` e fora do catálogo: 404 `ACA-001`. Ticker que não existe na fonte: 422 `EXT-008`.
 - `PUT /acoes/{id}/atualizar-cotacao` respeita cache de 15 min; `?forcar=true` ignora o cache.
 

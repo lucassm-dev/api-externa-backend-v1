@@ -93,6 +93,15 @@ class AdminInicialTest {
         assertThat(saida.getAll()).contains("Troque o e-mail");
     }
 
+    @Test
+    @DisplayName("ADMIN_SENHA fora da política não cria ADMIN e avisa no log")
+    void senhaForaDaPoliticaNaoCriaAdmin(CapturedOutput saida) {
+        new AdminInicial(repository, encoder, EMAIL, "SemNumeroXyz").run(null);
+
+        assertThat(admins()).isEmpty();
+        assertThat(saida.getAll()).contains("ADMIN_SENHA fora da política").doesNotContain("SemNumeroXyz");
+    }
+
     private List<Usuario> admins() {
         return repository.findAll().stream().filter(u -> u.getPapel() == Papel.ADMIN).toList();
     }

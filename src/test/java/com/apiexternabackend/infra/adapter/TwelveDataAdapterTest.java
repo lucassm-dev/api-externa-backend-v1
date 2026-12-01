@@ -11,6 +11,9 @@ import feign.Response;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -87,6 +90,75 @@ class TwelveDataAdapterTest {
         assertThatThrownBy(() -> adapter.buscarCotacao("INVALIDO"))
                 .isInstanceOf(RegraVioladaException.class)
                 .satisfies(ex -> assertThat(((RegraVioladaException) ex).getCodigo()).isEqualTo("EXT-008"));
+    }
+
+    @Test
+    @DisplayName("Erro da Twelve Data sem mensagem usa o texto padrão e continua EXT-008")
+    void erroSemMensagemUsaTextoPadrao() {
+        ReflectionTestUtils.setField(adapter, "apiKey", "chave");
+        TwelveDataResponseDTO response = new TwelveDataResponseDTO();
+        response.setStatus("error");
+        when(client.buscarCotacao(anyString(), anyString())).thenReturn(response);
+
+        assertThatThrownBy(() -> adapter.buscarCotacao("XPTO"))
+                .isInstanceOf(RegraVioladaException.class)
+                .hasMessageEndingWith("— Ticker não encontrado");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"HTTP 429 Too Many Requests", "Daily API credits quota exhausted"})
+    @DisplayName("Erro da Twelve Data citando 429 ou quota também é limite excedido EXT-009")
+    void mensagemCom429OuQuotaMapeiaParaExt009(String mensagem) {
+        ReflectionTestUtils.setField(adapter, "apiKey", "chave");
+        TwelveDataResponseDTO response = new TwelveDataResponseDTO();
+        response.setStatus("error");
+        response.setMessage(mensagem);
+        when(client.buscarCotacao(anyString(), anyString())).thenReturn(response);
+
+        assertThatThrownBy(() -> adapter.buscarCotacao("AAPL"))
+                .isInstanceOf(IntegracaoExternaException.class)
+                .satisfies(ex -> assertThat(((IntegracaoExternaException) ex).getCodigo()).isEqualTo("EXT-009"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    @DisplayName("Resposta sem preço (nulo ou em branco) é ticker não encontrado EXT-008")
+    void respostaSemPrecoMapeiaParaExt008(String preco) {
+        ReflectionTestUtils.setField(adapter, "apiKey", "chave");
+        TwelveDataResponseDTO response = new TwelveDataResponseDTO();
+        response.setPrice(preco);
+        when(client.buscarCotacao(anyString(), anyString())).thenReturn(response);
+
+        assertThatThrownBy(() -> adapter.buscarCotacao("AAPL"))
+                .isInstanceOf(RegraVioladaException.class)
+                .satisfies(ex -> assertThat(((RegraVioladaException) ex).getCodigo()).isEqualTo("EXT-008"));
+    }
+
+    @Test
+    @DisplayName("Twelve Data responde HTTP 404 -> ticker não encontrado EXT-008")
+    void http404MapeiaParaExt008() {
+        ReflectionTestUtils.setField(adapter, "apiKey", "chave");
+        when(client.buscarCotacao(anyString(), anyString())).thenThrow(feignExceptionComStatus(404));
+
+        assertThatThrownBy(() -> adapter.buscarCotacao("XPTO"))
+                .isInstanceOf(RegraVioladaException.class)
+                .satisfies(ex -> assertThat(((RegraVioladaException) ex).getCodigo()).isEqualTo("EXT-008"));
+    }
+
+    @Test
+    @DisplayName("Twelve Data responde HTTP 429 -> limite excedido EXT-009")
+    void http429MapeiaParaExt009() {
+        ReflectionTestUtils.setField(adapter, "apiKey", "chave");
+        when(client.buscarCotacao(anyString(), anyString())).thenThrow(feignExceptionComStatus(429));
+
+        assertThatThrownBy(() -> adapter.buscarCotacao("AAPL"))
+                .isInstanceOf(IntegracaoExternaException.class)
+                .satisfies(ex -> {
+                    IntegracaoExternaException e = (IntegracaoExternaException) ex;
+                    assertThat(e.getCodigo()).isEqualTo("EXT-009");
+                    assertThat(e.isLimiteExcedido()).isTrue();
+                });
     }
 
     @Test

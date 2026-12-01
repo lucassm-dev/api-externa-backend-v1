@@ -83,7 +83,7 @@ class MatrizAcessoIntegrationTest {
 
         AcaoResponseDTO acao = new AcaoResponseDTO();
         acao.setId(20L);
-        when(acaoService.buscarPorTicker(any(), any())).thenReturn(acao);
+        when(acaoService.buscarPorTicker(any(), any(), anyBoolean())).thenReturn(acao);
         when(acaoService.atualizarCotacao(anyLong(), anyBoolean())).thenReturn(acao);
 
         CarteiraResponseDTO carteira = new CarteiraResponseDTO();
